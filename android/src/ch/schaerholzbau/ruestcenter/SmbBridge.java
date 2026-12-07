@@ -93,7 +93,7 @@ public class SmbBridge {
 
     /* ---------- Aktionen (laufen im Hintergrund) ---------- */
 
-    /** Durchsucht den Arbeitsordner nach .cwlm; Dateien in Unterordnern "Erledigt" sind als erledigt markiert. */
+    /** Durchsucht den Arbeitsordner nach .cwlm/.3dlm; Dateien in Unterordnern "Erledigt" sind als erledigt markiert. */
     @JavascriptInterface
     public void scan(String id) {
         run(id, share -> {
@@ -192,7 +192,7 @@ public class SmbBridge {
                 boolean done = n.equalsIgnoreCase(DONE_FOLDER);
                 if (inDone || depth >= MAX_DEPTH) continue;
                 walk(share, root, p, depth + 1, done, out);
-            } else if (n.toLowerCase().endsWith(".cwlm")) {
+            } else if (n.toLowerCase().endsWith(".cwlm") || n.toLowerCase().endsWith(".3dlm")) {
                 String rel = p.length() > root.length() && !root.isEmpty() ? p.substring(root.length() + 1) : p;
                 String folder = parent(rel);
                 if (inDone) folder = parent(folder);

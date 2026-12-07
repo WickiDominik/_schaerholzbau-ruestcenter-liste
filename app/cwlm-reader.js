@@ -5,12 +5,16 @@
 // JSON wie converter/cwlm2json.py. Gelesen wird nur, was die Liste braucht.
 //
 // Verwendung: const doc = await readCwlm(arrayBuffer, "datei.cwlm");
+//
+// Eine .3dlm ist ein ZIP mit genau einer .cwlm (die Liste) und einer .btlx (Bearbeitungen und Form der
+// Einzelteile, ein Vertreter pro PL-Nr.). readListFile erkennt beide Formate:
+//   const doc = await readListFile(arrayBuffer, "datei.3dlm");  // doc.parts = { "<PL-Nr>": Teil }
 
 export const FORMAT = "cwlm-viewer/1";
 
 /* ======================= ZIP ======================= */
 
-async function unzipFirst(buf, predicate) {
+async function unzipFirst(buf, predicate, missing = "Keine Datenbank (.FDB) in der .cwlm gefunden") {
   const u8 = new Uint8Array(buf), dv = new DataView(buf);
   let eocd = -1;
   for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
@@ -43,7 +47,25 @@ async function unzipFirst(buf, predicate) {
     if (usize && out.length !== usize) throw new Error("ZIP-Inhalt unvollständig");
     return out;
   }
-  throw new Error("Keine Datenbank (.FDB) in der .cwlm gefunden");
+  throw new Error(missing);
+}
+
+// Namen aller Einträge eines ZIP (ohne zu entpacken)
+function zipNames(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder(), names = [];
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) return names;
+  let p = dv.getUint32(eocd + 16, true);
+  for (let n = 0, count = dv.getUint16(eocd + 10, true); n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    names.push(td.decode(u8.subarray(p + 46, p + 46 + nlen)));
+    p += 46 + nlen + xlen + clen;
+  }
+  return names;
 }
 
 /* ======================= Firebird ODS 11 ======================= */
@@ -462,3 +484,59 @@ export async function readCwlm(arrayBuffer, fileName) {
     elements,
   };
 }
+
+/* ======================= .3dlm = .cwlm + .btlx ======================= */
+
+// Liest .cwlm oder .3dlm (am Inhalt erkannt: eine .3dlm enthält eine .btlx)
+export async function readListFile(arrayBuffer, fileName) {
+  const names = zipNames(arrayBuffer);
+  if (!names.some(n => /\.btlx$/i.test(n))) return readCwlm(arrayBuffer, fileName);
+  const cwlm = await unzipFirst(arrayBuffer, n => /\.cwlm$/i.test(n), "Keine Liste (.cwlm) in der .3dlm gefunden");
+  const doc = await readCwlm(cwlm.slice().buffer, fileName);
+  const btlx = await unzipFirst(arrayBuffer, n => /\.btlx$/i.test(n), "Keine BTLx in der .3dlm gefunden");
+  doc.parts = parseBtlx(new TextDecoder().decode(btlx));
+  return doc;
+}
+
+// BTLx (design2machine, ab 2.0) -> { "<PL-Nr>": { nr, name, length, width, height, material, shape, proc } }
+// shape: Punkte (x,y,z hintereinander, mm, Teilkoordinaten: x = Länge) und Flächen (Punktindizes, -1 = Flächenende)
+// proc: Bearbeitungen mit Typ (t), Name aus cadwork (n), Bezugsseite (ref) und allen Parametern (v)
+export function parseBtlx(text) {
+  const root = parseXml(text);
+  if (!root || local(root.tag) !== "BTLx") throw new Error("keine BTLx-Datei");
+  const parts = {};
+  const num = s => { const n = Number(s); return s !== "" && s != null && Number.isFinite(n) ? n : s; };
+  const walk = el => {
+    for (const c of el.children) {
+      if (local(c.tag) === "Part") addPart(c); else walk(c);
+    }
+  };
+  const find = (el, ...path) => {
+    let cur = el;
+    for (const t of path) { cur = cur && cur.children.find(c => local(c.tag) === t); }
+    return cur || null;
+  };
+  const addPart = el => {
+    const a = el.attrs, nr = String(a.SingleMemberNumber ?? "").trim();
+    if (!nr || parts[nr]) return;
+    const ifs = find(el, "Shape", "IndexedFaceSet"), co = ifs && find(ifs, "Coordinate");
+    const shape = ifs && co ? {
+      p: (co.attrs.point || "").trim().split(/\s+/).filter(Boolean).map(Number),
+      f: (ifs.attrs.coordIndex || "").trim().split(/\s+/).filter(Boolean).map(Number),
+    } : null;
+    const proc = [];
+    for (const pr of (find(el, "Processings") || { children: [] }).children) {
+      const v = {};
+      for (const c of pr.children) if (!c.children.length) v[local(c.tag)] = num(c.text.trim());
+      proc.push({ t: local(pr.tag), n: pr.attrs.Name || local(pr.tag), ref: num(pr.attrs.ReferencePlaneID ?? ""), id: num(pr.attrs.ProcessID ?? ""), v });
+    }
+    parts[nr] = {
+      nr, name: a.Designation || "", material: a.Material || "", annotation: a.Annotation || "", group: a.Group || "",
+      length: Number(a.Length) || 0, width: Number(a.Width) || 0, height: Number(a.Height) || 0,
+      shape: shape && shape.p.length >= 9 && shape.f.length ? shape : null, proc,
+    };
+  };
+  walk(root);
+  return parts;
+}
+function local(tag) { return String(tag).replace(/^.*:/, ""); }
