@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Listen">
+<meta name="theme-color" content="#f4f3ef">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Rüstcenter Listen</title>
+<style>
+:root {
+  --bg: #f4f3ef; --surface: #ffffff; --surface-2: #ecebe6; --line: #d9d7d0;
+  --text: #1d1c1a; --muted: #6b6860; --accent: #2f6b3a; --accent-soft: #e2efe3;
+  --warn: #9a5b00; --danger: #b3261e; --head: #e6e4dd; --sum: #f8f6ef;
+  --done-text: #8a877f; --stripe: #faf9f6;
+  --radius: 10px; --row: 52px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161614; --surface: #1f1f1c; --surface-2: #2a2a26; --line: #3a3934;
+    --text: #ecebe6; --muted: #a09d94; --accent: #7cc68a; --accent-soft: #23362a;
+    --warn: #e0a24a; --danger: #ff8a80; --head: #2a2a26; --sum: #24241f;
+    --done-text: #77756e; --stripe: #1b1b19;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161614; --surface: #1f1f1c; --surface-2: #2a2a26; --line: #3a3934;
+  --text: #ecebe6; --muted: #a09d94; --accent: #7cc68a; --accent-soft: #23362a;
+  --warn: #e0a24a; --danger: #ff8a80; --head: #2a2a26; --sum: #24241f;
+  --done-text: #77756e; --stripe: #1b1b19;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+body { display: flex; flex-direction: column; overscroll-behavior: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button, .btn, th, td { touch-action: manipulation; }
+.hidden { display: none !important; }
+
+/* Top bar */
+header.bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 8px) 16px 8px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+header.bar h1 { font-size: 17px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header.bar .sub { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.btn {
+  min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: var(--radius);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 15px; font-weight: 500;
+}
+.btn:active { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: #fff; }
+:root[data-theme="dark"] .btn.primary { color: #10170f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #10170f; } }
+.btn.on { background: var(--accent-soft); color: var(--accent); }
+.btn svg { width: 22px; height: 22px; }
+
+/* Library */
+#library { flex: 1; overflow: auto; padding: 16px; padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
+.empty { max-width: 520px; margin: 48px auto; text-align: center; color: var(--muted); line-height: 1.5; }
+.empty h2 { color: var(--text); font-size: 20px; }
+/* minmax(0, 1fr): lange Dateinamen werden gekürzt, statt die Karte breiter als den Bildschirm zu machen */
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 900px; margin: 0 auto; }
+.card {
+  display: flex; align-items: center; gap: 12px; padding: 14px 14px; text-align: left; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); width: 100%;
+}
+.card > .btn { flex: none; }
+.card .t { flex: 1; min-width: 0; }
+/* lange Dateinamen umbrechen: der unterscheidende Teil (z. B. DSP_AW_6.OG) steht am Ende */
+.card .t b { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.card .t span { font-size: 13px; color: var(--muted); }
+.prog { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 8px; }
+.prog i { display: block; height: 100%; background: var(--accent); }
+.card .del { color: var(--muted); }
+.card .mark { background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.card.muted .t b { color: var(--muted); }
+
+/* Arbeitsordner (Android-App) */
+.lib-wrap { max-width: 900px; margin: 0 auto; }
+.folderbar {
+  display: flex; align-items: center; gap: 8px; padding: 12px 8px 12px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.folderbar .t { flex: 1; min-width: 0; }
+.folderbar .t b { display: block; font-size: 16px; }
+.folderbar .t span { display: block; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folderbar .t span.err { color: var(--danger); white-space: normal; }
+.sec { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 22px 2px 8px; font-weight: 600; }
+.proj { font-size: 15px; margin: 14px 2px 8px; display: flex; gap: 8px; align-items: baseline; }
+.proj span { color: var(--muted); font-weight: 400; font-size: 13px; }
+details.donegrp { margin-top: 18px; }
+details.donegrp summary { cursor: pointer; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 8px 2px; min-height: 44px; display: flex; align-items: center; }
+.note { color: var(--muted); font-size: 14px; padding: 12px 2px; }
+.field { display: block; margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+.field input {
+  display: block; width: 100%; margin-top: 4px; height: 44px; border-radius: var(--radius); border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); padding: 0 12px; font-size: 16px;
+}
+.hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; line-height: 1.4; }
+.hint.err { color: var(--danger); }
+
+/* List */
+#listview { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.toolbar { display: flex; gap: 8px; padding: 8px 16px; align-items: center; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.search {
+  flex: 1; min-width: 160px; height: 44px; border-radius: var(--radius); border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); padding: 0 12px; font-size: 16px;
+}
+.progress-txt { font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tablewrap { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding-bottom: env(safe-area-inset-bottom); }
+table { border-collapse: separate; border-spacing: 0; font-size: 16px; min-width: 100%; }
+th, td { padding: 0 10px; height: var(--row); border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+thead th {
+  position: sticky; top: 0; z-index: 2; background: var(--head); font-size: 14px; font-weight: 600;
+  height: auto; padding-top: 8px; padding-bottom: 6px; text-align: inherit; vertical-align: bottom; user-select: none;
+}
+thead th .u { display: block; font-weight: 400; color: var(--muted); font-size: 12px; min-height: 14px; }
+thead th .arr { color: var(--accent); font-size: 12px; margin-left: 2px; }
+th.r, td.r { text-align: right; } th.c, td.c { text-align: center; } th.l, td.l { text-align: left; }
+.chk, thead th.chk { position: sticky; left: 0; z-index: 1; background: inherit; width: 1%; padding: 0; }
+thead th.chk { z-index: 3; background: var(--head); }
+tbody tr { background: var(--surface); }
+tbody tr.part:nth-of-type(even) { background: var(--stripe); }
+tbody tr.part td.chk { background: inherit; }
+.chkbtn { display: flex; align-items: center; gap: 8px; height: var(--row); padding: 0 10px 0 12px; min-width: 88px; }
+.box {
+  width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--muted); flex: none;
+  display: grid; place-items: center; font-size: 13px; font-weight: 700;
+}
+.box svg { width: 20px; height: 20px; display: none; }
+.nr { color: var(--muted); font-size: 13px; min-width: 22px; text-align: right; }
+tr.done td:not(.chk) { color: var(--done-text); text-decoration: line-through; }
+tr.done .box { background: var(--accent); border-color: var(--accent); color: #fff; }
+tr.done .box svg { display: block; }
+tr.partial .box { border-color: var(--warn); color: var(--warn); }
+tr.sum td { background: var(--sum); font-weight: 700; height: 40px; font-size: 14px; }
+tr.sum td.chk { background: var(--sum); }
+tr.sum .sl { padding-left: 12px; }
+td .hl { background: #ffe58a; color: #000; border-radius: 3px; }
+
+/* Sheets */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+@media (min-width: 700px) { .scrim { align-items: center; } }
+.sheet {
+  background: var(--surface); width: 100%; max-width: 560px; max-height: 88vh; display: flex; flex-direction: column;
+  border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom);
+}
+@media (min-width: 700px) { .sheet { border-radius: 16px; } }
+.sheet header { display: flex; align-items: center; padding: 10px 8px 10px 16px; border-bottom: 1px solid var(--line); gap: 8px; }
+.sheet header h2 { flex: 1; font-size: 17px; margin: 0; }
+.sheet .body { overflow: auto; padding: 8px 16px 16px; }
+.tabs { display: flex; gap: 4px; padding: 8px 16px 0; }
+.tabs .btn { flex: 1; background: var(--surface-2); }
+.tabs .btn.on { background: var(--accent); color: #fff; }
+.colrow { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); min-height: 52px; }
+.colrow label { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.colrow input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--accent); }
+.colrow small { color: var(--muted); display: block; font-size: 12px; }
+.colrow select { height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 15px; }
+.section-title { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 6px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 15px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-word; }
+.stepper { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 12px 0 4px; }
+.stepper .btn { width: 64px; height: 64px; font-size: 28px; background: var(--surface-2); border-radius: 50%; }
+.stepper output { font-size: 28px; font-weight: 700; min-width: 110px; text-align: center; font-variant-numeric: tabular-nums; }
+.row-actions { display: flex; gap: 8px; margin-top: 12px; }
+.row-actions .btn { flex: 1; background: var(--surface-2); }
+.toast {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%);
+  background: var(--text); color: var(--bg); padding: 12px 18px; border-radius: 999px; z-index: 30; font-size: 15px;
+  max-width: calc(100% - 32px);
+}
+</style>
+</head>
+<body>
+
+<header class="bar" id="bar">
+  <button class="btn hidden" id="backBtn" aria-label="Zurück zur Übersicht">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <h1 id="title">Rüstcenter Listen</h1>
+  <button class="btn" id="themeBtn" aria-label="Hell/Dunkel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+  </button>
+  <label class="btn primary" id="openBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    Liste öffnen
+    <!-- bewusst ohne accept: iOS sperrt sonst Dateien mit unbekannter Endung wie .cwlm -->
+    <input type="file" id="fileInput" multiple hidden>
+  </label>
+</header>
+
+<main id="library"></main>
+
+<section id="listview" class="hidden">
+  <div class="toolbar">
+    <input class="search" id="search" type="search" placeholder="Suchen (Name, PL Nr., Masse …)" autocomplete="off">
+    <button class="btn" id="openOnlyBtn" aria-pressed="false">Nur offene</button>
+    <button class="btn" id="colsBtn" aria-label="Spalten und Sortierung">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      Ansicht
+    </button>
+    <button class="btn mark hidden" id="markDoneBtn" style="background:var(--accent-soft);color:var(--accent)">✓ Erledigt</button>
+    <span class="progress-txt" id="progressTxt"></span>
+  </div>
+  <div class="tablewrap" id="tablewrap"><table id="table"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<div id="sheetHost"></div>
+<div id="toastHost"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+const NO_GROUP = new Set(["ID", "QUANTITY"]);
+// technische Felder, die in der Detailansicht nur erscheinen, wenn sie als Spalte sichtbar sind
+const TECHNICAL = /^(ELEMENT_TYPE|COLOR_NUMBER|SECTION_TYPE|PROCESSING_TYPE|PROFILE_TYPE|BUILDING|STOREY)$|AXIS_POINT|MOMENT_OF_INERTIA|IFC|CONVEX|PERIMETER|NARROW|CIRCUMFERENCE/;
+
+/* ---------- Storage (IndexedDB für Listen, localStorage für Status) ---------- */
+const store = (() => {
+  let dbp = null, mem = new Map();
+  function db() {
+    if (!dbp) dbp = new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open("cwlm-viewer", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("lists");
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    });
+    return dbp;
+  }
+  async function tx(mode, fn) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction("lists", mode), s = t.objectStore("lists"), r = fn(s);
+      t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error);
+    });
+  }
+  return {
+    async put(id, doc) { mem.set(id, doc); try { await tx("readwrite", s => s.put(doc, id)); } catch (e) { } },
+    async del(id) { mem.delete(id); try { await tx("readwrite", s => s.delete(id)); } catch (e) { } },
+    async all() {
+      try {
+        const d = await db();
+        return await new Promise((res, rej) => {
+          const out = [], r = d.transaction("lists").objectStore("lists").openCursor();
+          r.onsuccess = () => { const c = r.result; if (c) { out.push(c.value); c.continue(); } else res(out); };
+          r.onerror = () => rej(r.error);
+        });
+      } catch (e) { return [...mem.values()]; }
+    },
+  };
+})();
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { } },
+};
+
+/* ---------- State ---------- */
+const state = { lists: [], doc: null, done: {}, view: null, search: "", openOnly: false };
+
+function viewKey(doc) { return "view:" + (doc.listType || "default"); }
+function defaultView(doc) {
+  return { visible: doc.visible.slice(), sort: doc.sorting.map(s => ({ ...s })) };
+}
+function loadView(doc) {
+  const ids = new Set(doc.columns.map(c => c.id));
+  const v = ls.get(viewKey(doc), null);
+  if (!v) return defaultView(doc);
+  const out = { visible: v.visible.filter(id => ids.has(id)), sort: v.sort.filter(s => ids.has(s.id)) };
+  return out.visible.length ? out : defaultView(doc);
+}
+function saveView() { ls.set(viewKey(state.doc), state.view); }
+function doneKey(doc) { return "done:" + doc.listId; }
+
+/* ---------- Formatierung ---------- */
+function colOf(id) { return state.doc.colMap[id]; }
+function fmt(col, v) {
+  if (v === null || v === undefined || v === "") return "";
+  if (col.type === "text") return String(v);
+  let d = col.decimals;
+  if (d < 0) d = Number.isInteger(v) ? 0 : Math.abs(v) >= 100 ? 0 : 3;
+  let s = Number(v).toFixed(d);
+  if (s === "-0" || /^-0\.0*$/.test(s)) s = s.slice(1);
+  return s;
+}
+function alignCls(col) { return col.align === "center" ? "c" : col.align === "left" ? "l" : "r"; }
+function cmp(col, a, b) {
+  if (col.type === "number") return (a ?? -Infinity) - (b ?? -Infinity);
+  return String(a ?? "").localeCompare(String(b ?? ""), "de", { numeric: true, sensitivity: "base" });
+}
+
+/* ---------- Liste aufbauen: zusammenfassen, sortieren, Summen ---------- */
+function prepareDoc(doc) {
+  doc.colMap = {}; doc.colIdx = {};
+  doc.columns.forEach((c, i) => { doc.colMap[c.id] = c; doc.colIdx[c.id] = i; });
+  return doc;
+}
+function val(el, id) { const i = state.doc.colIdx[id]; return i === undefined ? undefined : el[i]; }
+function elId(el) { return val(el, "ID"); }
+function elQty(el) { const q = val(el, "QUANTITY"); return typeof q === "number" && q > 0 ? q : 1; }
+
+function buildGroups() {
+  const { doc, view } = state;
+  const keyCols = [...new Set([...view.visible, ...view.sort.map(s => s.id)])].filter(id => !NO_GROUP.has(id) && doc.colMap[id]);
+  const map = new Map();
+  for (const el of doc.elements) {
+    const key = keyCols.map(id => fmt(doc.colMap[id], val(el, id))).join("\u0001");
+    let g = map.get(key);
+    if (!g) { g = { key, rep: el, els: [], qty: 0 }; map.set(key, g); }
+    g.els.push(el); g.qty += elQty(el);
+  }
+  const groups = [...map.values()];
+  const sort = view.sort.filter(s => doc.colMap[s.id]);
+  groups.sort((a, b) => {
+    for (const s of sort) {
+      const c = cmp(doc.colMap[s.id], val(a.rep, s.id), val(b.rep, s.id));
+      if (c) return s.order === "desc" ? -c : c;
+    }
+    return 0;
+  });
+  groups.forEach((g, i) => { g.nr = i + 1; });
+  return groups;
+}
+function groupDone(g) {
+  let n = 0;
+  for (const el of g.els) if (state.done[elId(el)]) n += elQty(el);
+  return n;
+}
+function totals() {
+  let all = 0, done = 0;
+  for (const el of state.doc.elements) { const q = elQty(el); all += q; if (state.done[elId(el)]) done += q; }
+  return { all, done };
+}
+
+/* ---------- Render ---------- */
+let groupsCache = [];
+function renderList() {
+  const { doc, view } = state;
+  const cols = view.visible.map(id => doc.colMap[id]).filter(Boolean);
+  const primary = view.sort[0];
+  $("#table thead").innerHTML =
+    `<tr><th class="chk"></th>${cols.map(c => {
+      const arr = primary && primary.id === c.id ? `<span class="arr">${primary.order === "desc" ? "▼" : "▲"}</span>` : "";
+      return `<th class="${alignCls(c)}" data-sort="${c.id}">${esc(c.label)}${arr}<span class="u">${c.unit ? "[" + esc(c.unit) + "]" : ""}</span></th>`;
+    }).join("")}</tr>`;
+
+  groupsCache = buildGroups();
+  const q = state.search.trim().toLowerCase();
+  const terms = q ? q.split(/\s+/) : [];
+  const shown = groupsCache.filter(g => {
+    if (state.openOnly && groupDone(g) >= g.qty) return false;
+    if (!terms.length) return true;
+    const hay = cols.map(c => fmt(c, c.id === "QUANTITY" ? g.qty : val(g.rep, c.id))).join(" ").toLowerCase();
+    return terms.every(t => hay.includes(t));
+  });
+
+  const sumLevels = view.sort.map((s, i) => ({ ...s, i })).filter(s => s.summary && doc.colMap[s.id]);
+  const levelKey = (g, i) => view.sort.slice(0, i + 1).map(s => fmt(doc.colMap[s.id] || { type: "text" }, val(g.rep, s.id))).join("\u0001");
+  const qtyCol = cols.findIndex(c => c.id === "QUANTITY");
+  const sumRow = (lvl, g, qty, done) => {
+    const c = doc.colMap[lvl.id];
+    const label = `${esc(c.label)}: ${esc(fmt(c, val(g.rep, lvl.id)))}`;
+    const doneTxt = done ? ` <span style="color:var(--muted);font-weight:400">(${done} erledigt)</span>` : "";
+    if (qtyCol < 0) return `<tr class="sum"><td class="chk sl">${label}</td><td colspan="${cols.length}">${qty} Stk${doneTxt}</td></tr>`;
+    const before = qtyCol, after = cols.length - qtyCol - 1;
+    return `<tr class="sum"><td class="chk sl">${label}</td>${before ? `<td colspan="${before}"></td>` : ""}<td class="c">${qty}${doneTxt}</td>${after ? `<td colspan="${after}"></td>` : ""}</tr>`;
+  };
+
+  const hl = s => {
+    let h = esc(s);
+    for (const t of terms) if (t) h = h.replace(new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), m => `<span class="hl">${m}</span>`);
+    return h;
+  };
+
+  const out = [];
+  const acc = sumLevels.map(() => ({ qty: 0, done: 0 }));
+  shown.forEach((g, idx) => {
+    const d = groupDone(g);
+    const cls = d >= g.qty ? "done" : d > 0 ? "partial" : "";
+    const box = d > 0 && d < g.qty ? `${d}` : CHECK;
+    out.push(`<tr class="part ${cls}" data-key="${esc(g.key)}"><td class="chk"><button class="chkbtn" data-toggle aria-label="Abhaken"><span class="box">${box}</span><span class="nr">${g.nr}</span></button></td>` +
+      cols.map(c => `<td class="${alignCls(c)}">${hl(fmt(c, c.id === "QUANTITY" ? g.qty : val(g.rep, c.id)))}</td>`).join("") + "</tr>");
+    sumLevels.forEach((_, k) => { acc[k].qty += g.qty; acc[k].done += d; });
+    const next = shown[idx + 1];
+    for (let k = sumLevels.length - 1; k >= 0; k--) {
+      const lvl = sumLevels[k];
+      if (!next || levelKey(next, lvl.i) !== levelKey(g, lvl.i)) {
+        out.push(sumRow(lvl, g, acc[k].qty, acc[k].done));
+        acc[k] = { qty: 0, done: 0 };
+      }
+    }
+  });
+  if (!shown.length) out.push(`<tr><td class="chk"></td><td colspan="${cols.length}" style="color:var(--muted)">${state.openOnly && !q ? "Alles erledigt ✓" : "Keine Treffer"}</td></tr>`);
+  $("#table tbody").innerHTML = out.join("");
+  renderProgress();
+}
+function renderProgress() {
+  const t = totals();
+  $("#progressTxt").textContent = `${t.done} / ${t.all} Teile`;
+}
+
+const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+
+function docProgress(doc) {
+  const done = ls.get(doneKey(doc), {});
+  let all = 0, d = 0;
+  for (const el of doc.elements) { const q = (doc.colIdx.QUANTITY !== undefined && el[doc.colIdx.QUANTITY] > 0) ? el[doc.colIdx.QUANTITY] : 1; all += q; if (done[el[doc.colIdx.ID]]) d += q; }
+  return { all, done: d, pct: all ? Math.round(d / all * 100) : 0 };
+}
+
+// Karte einer geladenen Liste; openAttr bestimmt, was ein Tipp öffnet, action ist der Knopf rechts
+function docCard(doc, openAttr, action) {
+  const p = docProgress(doc);
+  const name = doc.source.replace(/\.(cwlm|json)$/i, "");
+  return `<div class="card" role="button" tabindex="0" ${openAttr}>
+    <div class="t"><b>${esc(name)}</b><span>${esc(doc.project.number || "")} · ${esc(doc.project.exportTime || "")} · ${p.done} / ${p.all} Teile</span>
+    <div class="prog"><i style="width:${p.pct}%"></i></div></div>${action}</div>`;
+}
+
+async function renderLibrary() {
+  state.lists = (await store.all()).map(prepareDoc).sort((a, b) => a.source.localeCompare(b.source, "de", { numeric: true }));
+  const lib = $("#library");
+  const parts = [];
+  const linked = new Set();
+  if (folder.available()) {
+    parts.push(renderFolderSection());
+    for (const f of folder.index().files) if (f.listId) linked.add(f.listId);
+  }
+  const manual = state.lists.filter(d => !linked.has(d.listId));
+  if (manual.length) {
+    if (folder.available()) parts.push(`<h2 class="sec">Weitere Listen (manuell geöffnet)</h2>`);
+    parts.push(`<div class="cards">${manual.map(doc => docCard(doc, `data-open="${esc(doc.listId)}"`,
+      `<button class="btn del" data-del="${esc(doc.listId)}" aria-label="Liste entfernen">${TRASH}</button>`)).join("")}</div>`);
+  }
+  if (!parts.length) {
+    lib.innerHTML = `<div class="empty"><h2>Noch keine Listen</h2>
+      <p>Tippe auf <b>Liste öffnen</b> und wähle in der Dateien-App unter <b>Nextcloud</b> eine oder mehrere
+      cadwork-Produktionslisten (<b>.cwlm</b>). Sie werden direkt auf dem Gerät eingelesen.</p>
+      <p>Geöffnete Listen bleiben auf diesem Gerät gespeichert und funktionieren auch offline.</p></div>`;
+    return;
+  }
+  lib.innerHTML = `<div class="lib-wrap">${parts.join("")}</div>`;
+}
+
+/* ---------- Arbeitsordner auf dem Netzlaufwerk (nur Android-App, siehe android/SmbBridge.java) ---------- */
+const smb = (() => {
+  const pending = new Map();
+  let seq = 0;
+  window.smbCallback = (id, res) => {
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    if (res && res.ok) p.resolve(res); else p.reject(new Error((res && res.error) || "Unbekannter Fehler"));
+  };
+  return (method, ...args) => new Promise((resolve, reject) => {
+    const id = "c" + (++seq);
+    pending.set(id, { resolve, reject });
+    try { window.AndroidSmb[method](id, ...args); } catch (e) { pending.delete(id); reject(e); }
+  });
+})();
+
+const folder = {
+  busy: false,
+  status: "",
+  available: () => !!window.AndroidSmb,
+  config() { try { return JSON.parse(window.AndroidSmb.getConfig()); } catch (e) { return {}; } },
+  configured() { const c = this.config(); return !!(c.server && c.share); },
+  unc() { const c = this.config(); return c.server ? "\\\\" + [c.server, c.share, c.path].filter(Boolean).join("\\") : ""; },
+  // Index: { files: [{path, name, folder, size, mtime, done, sig, listId, project, error}], scannedAt, error }
+  index: () => ls.get("folder:index", { files: [], scannedAt: 0, error: null }),
+  save: ix => ls.set("folder:index", ix),
+};
+
+function parseUnc(s) {
+  const parts = s.trim().replace(/^smb:\/\//i, "").replace(/\//g, "\\").replace(/^\\+/, "").split("\\").filter(Boolean);
+  if (parts.length < 2) throw new Error("Bitte als \\\\server\\freigabe\\ordner angeben");
+  return { server: parts[0], share: parts[1], path: parts.slice(2).join("\\") };
+}
+
+function projectKey(f) {
+  if (f.project && (f.project.number || f.project.name)) return [f.project.number, f.project.name].filter(Boolean).join(" · ");
+  if (f.error) return "Nicht lesbar";
+  return f.listId ? "Ohne Projektangabe" : "Noch nicht geladen";
+}
+
+function folderCard(f) {
+  const doc = f.listId && state.lists.find(d => d.listId === f.listId);
+  const action = f.done
+    ? `<button class="btn" data-reopen="${esc(f.path)}">Wieder öffnen</button>`
+    : `<button class="btn mark" data-markdone="${esc(f.path)}">✓ Erledigt</button>`;
+  if (doc) return docCard(doc, `data-fopen="${esc(f.path)}"`, action);
+  const info = f.error ? "Fehler: " + f.error : (folder.busy ? "wird geladen …" : "noch nicht geladen – antippen zum Laden");
+  return `<div class="card muted" role="button" tabindex="0" data-fopen="${esc(f.path)}">
+    <div class="t"><b>${esc(f.name.replace(/\.cwlm$/i, ""))}</b><span>${esc((f.folder ? f.folder + " · " : "") + info)}</span></div>${action}</div>`;
+}
+
+function groupedCards(files) {
+  const groups = new Map();
+  for (const f of files) { const k = projectKey(f); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); }
+  const keys = [...groups.keys()].sort((a, b) => (a === "Noch nicht geladen") - (b === "Noch nicht geladen") || a.localeCompare(b, "de", { numeric: true }));
+  return keys.map(k => {
+    const list = groups.get(k).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+    return `<h3 class="proj">${esc(k)} <span>${list.length} ${list.length === 1 ? "Liste" : "Listen"}</span></h3><div class="cards">${list.map(folderCard).join("")}</div>`;
+  }).join("");
+}
+
+function renderFolderSection() {
+  const setupBtn = `<button class="btn" data-fsetup aria-label="Arbeitsordner einrichten">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`;
+  if (!folder.configured()) {
+    return `<div class="folderbar"><div class="t"><b>Arbeitsordner</b><span>Noch kein Netzlaufwerk eingerichtet</span></div>
+      <button class="btn primary" data-fsetup>Einrichten</button></div>`;
+  }
+  const ix = folder.index();
+  const when = ix.scannedAt ? new Date(ix.scannedAt).toLocaleString("de-CH", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "noch nie";
+  const line = folder.busy ? esc(folder.status) : ix.error ? `<span class="err">Nicht erreichbar: ${esc(ix.error)} – zeige Stand vom ${esc(when)}</span>` : `Stand ${esc(when)}`;
+  const pending = ix.files.filter(f => !f.done), done = ix.files.filter(f => f.done);
+  return `<div class="folderbar"><div class="t"><b>Arbeitsordner</b><span>${esc(folder.unc())}</span><span>${line}</span></div>
+      <button class="btn" data-fscan ${folder.busy ? "disabled" : ""} aria-label="Aktualisieren">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>${setupBtn}</div>
+    <h2 class="sec">Ausstehende Rüstlisten (${pending.length})</h2>
+    ${pending.length ? groupedCards(pending) : `<div class="note">${ix.scannedAt ? "Keine ausstehenden Listen im Arbeitsordner." : "Tippe auf Aktualisieren, um den Arbeitsordner zu durchsuchen."}</div>`}
+    ${done.length ? `<details class="donegrp" ${ls.get("folder:showDone", false) ? "open" : ""}><summary>Erledigt (${done.length})</summary>${groupedCards(done)}</details>` : ""}`;
+}
+
+// Eine Datei vom Netzlaufwerk laden, einlesen und speichern
+async function loadFolderFile(f) {
+  const res = await smb("fetch", f.path);
+  const bin = atob(res.b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const { readCwlm } = window.CwlmReader || await import("./cwlm-reader.js");
+  const doc = await readCwlm(u8.buffer, f.name);
+  await store.put(doc.listId, doc);
+  const ix = folder.index(), e = ix.files.find(x => x.path === f.path);
+  if (e) { e.listId = doc.listId; e.project = { number: doc.project.number, name: doc.project.name }; e.error = null; folder.save(ix); }
+  return doc.listId;
+}
+
+async function scanFolder({ silent = false } = {}) {
+  if (folder.busy || !folder.configured()) return;
+  folder.busy = true; folder.status = "Durchsuche Arbeitsordner …"; renderLibrary();
+  try {
+    const res = await smb("scan");
+    const old = folder.index().files;
+    const files = res.files.map(f => {
+      const sig = f.size + ":" + f.mtime;
+      // gleiche Datei wiedererkennen, auch wenn sie inzwischen verschoben wurde
+      const prev = old.find(o => o.path === f.path && o.sig === sig) || old.find(o => o.name === f.name && o.sig === sig);
+      return { ...f, sig, listId: prev ? prev.listId : null, project: prev ? prev.project : null, error: null };
+    });
+    folder.save({ files, scannedAt: Date.now(), error: null });
+    // Ausstehende Listen vorladen, damit sie nach Projekt sortiert und offline verfügbar sind
+    const known = new Set((await store.all()).map(d => d.listId));
+    const todo = files.filter(f => !f.done && !(f.listId && known.has(f.listId)));
+    for (let i = 0; i < todo.length; i++) {
+      folder.status = `Lade Liste ${i + 1} von ${todo.length} …`; renderLibrary();
+      try { await loadFolderFile(todo[i]); }
+      catch (e) { const ix = folder.index(), x = ix.files.find(y => y.path === todo[i].path); if (x) { x.error = e.message; folder.save(ix); } }
+    }
+  } catch (e) {
+    const ix = folder.index(); ix.error = e.message; folder.save(ix);
+    if (!silent) toast("Arbeitsordner: " + e.message);
+  } finally {
+    folder.busy = false; folder.status = ""; renderLibrary();
+  }
+}
+
+async function openFolderFile(path) {
+  const f = folder.index().files.find(x => x.path === path);
+  if (!f) return;
+  let id = f.listId;
+  if (!id || !state.lists.some(d => d.listId === id)) {
+    toast(`${f.name} wird geladen …`);
+    try { id = await loadFolderFile(f); await renderLibrary(); }
+    catch (e) { toast(`${f.name}: ${e.message}`); return; }
+  }
+  openList(id);
+}
+
+async function moveFolderFile(path, done) {
+  const f = folder.index().files.find(x => x.path === path);
+  if (!f) return false;
+  const msg = done
+    ? `„${f.name}“ als erledigt markieren?\n\nDie Liste wird auf dem Netzlaufwerk in den Unterordner „Erledigt“ verschoben.`
+    : `„${f.name}“ wieder in den Arbeitsordner zurückverschieben?`;
+  if (!confirm(msg)) return false;
+  try {
+    const res = await smb("move", path, done);
+    const ix = folder.index(), e = ix.files.find(x => x.path === path);
+    if (e) { e.path = res.path; e.done = done; folder.save(ix); }
+    toast(done ? "Erledigt – in „Erledigt“ verschoben" : "Wieder bei den ausstehenden Listen");
+    return true;
+  } catch (e) {
+    toast("Verschieben fehlgeschlagen: " + e.message);
+    return false;
+  } finally { renderLibrary(); }
+}
+
+function openFolderSetup() {
+  const c = folder.config();
+  sheet("Arbeitsordner", `<div class="body">
+      <label class="field">Ordner auf dem Netzlaufwerk
+        <input id="fUnc" value="${esc(folder.unc())}" placeholder="\\\\fileserver\\daten\\Ruestcenter" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <p class="hint">Servername (am besten vollständig, z. B. fileserver.firma.local) oder IP-Adresse. Das Gerät muss im Firmen-WLAN sein.
+        Unterordner werden mit durchsucht; erledigte Listen landen jeweils im Unterordner „Erledigt“.</p>
+      <label class="field">Domäne (optional)<input id="fDomain" value="${esc(c.domain || "")}" autocapitalize="off" autocorrect="off"></label>
+      <label class="field">Benutzer<input id="fUser" value="${esc(c.user || "")}" autocapitalize="off" autocorrect="off" autocomplete="username"></label>
+      <label class="field">Passwort<input id="fPw" type="password" autocomplete="current-password" placeholder="${c.hasPassword ? "gespeichert – leer lassen zum Beibehalten" : ""}"></label>
+      <p class="hint">Das Passwort wird verschlüsselt nur auf diesem Gerät gespeichert.</p>
+      <div class="row-actions"><button class="btn primary" data-fsave>Speichern und verbinden</button></div>
+      <p class="hint" id="fMsg"></p></div>`,
+    (root, close) => {
+      root.addEventListener("click", async e => {
+        if (!e.target.closest("[data-fsave]")) return;
+        const msg = root.querySelector("#fMsg");
+        let loc;
+        try { loc = parseUnc(root.querySelector("#fUnc").value); }
+        catch (err) { msg.className = "hint err"; msg.textContent = err.message; return; }
+        const changed = folder.unc().toLowerCase() !== ("\\\\" + [loc.server, loc.share, loc.path].filter(Boolean).join("\\")).toLowerCase();
+        const r = window.AndroidSmb.setConfig(JSON.stringify({ ...loc,
+          domain: root.querySelector("#fDomain").value, user: root.querySelector("#fUser").value, password: root.querySelector("#fPw").value }));
+        if (r !== "ok") { msg.className = "hint err"; msg.textContent = r; return; }
+        if (changed) folder.save({ files: [], scannedAt: 0, error: null }); // anderer Ordner: alten Stand verwerfen
+        msg.className = "hint"; msg.textContent = "Verbinde …";
+        try {
+          await smb("scan");
+          close();
+          scanFolder();
+        } catch (err) { msg.className = "hint err"; msg.textContent = err.message; }
+      });
+    });
+}
+
+/* ---------- Navigation ---------- */
+function showLibrary() {
+  state.doc = null;
+  $("#listview").classList.add("hidden"); $("#library").classList.remove("hidden");
+  $("#backBtn").classList.add("hidden"); $("#openBtn").classList.remove("hidden");
+  $("#title").innerHTML = "Rüstcenter Listen";
+  ls.del("lastList");
+  renderLibrary();
+}
+function openList(id) {
+  const doc = state.lists.find(d => d.listId === id);
+  if (!doc) return showLibrary();
+  state.doc = doc; state.done = ls.get(doneKey(doc), {}); state.view = loadView(doc);
+  state.search = ""; $("#search").value = "";
+  $("#library").classList.add("hidden"); $("#listview").classList.remove("hidden");
+  $("#backBtn").classList.remove("hidden"); $("#openBtn").classList.add("hidden");
+  const name = doc.source.replace(/\.(cwlm|json)$/i, "");
+  $("#title").innerHTML = `${esc(name)}<span class="sub">${esc([doc.project.number, doc.project.name, doc.project.exportTime].filter(Boolean).join(" · "))}</span>`;
+  ls.set("lastList", id);
+  $("#tablewrap").scrollTop = 0;
+  // Liste aus dem Arbeitsordner, noch ausstehend? Dann "Erledigt"-Knopf anbieten
+  const entry = folder.available() && folder.index().files.find(f => f.listId === id && !f.done);
+  $("#markDoneBtn").classList.toggle("hidden", !entry);
+  $("#markDoneBtn").dataset.path = entry ? entry.path : "";
+  renderList();
+}
+
+/* ---------- Abhaken ---------- */
+function setGroupDone(g, n) {
+  // die ersten n Stück als erledigt markieren
+  let left = n;
+  for (const el of g.els) {
+    const id = elId(el), q = elQty(el);
+    if (left >= q) { state.done[id] = true; left -= q; } else delete state.done[id];
+  }
+  ls.set(doneKey(state.doc), state.done);
+}
+function findGroup(key) { return groupsCache.find(g => g.key === key); }
+
+$("#table").addEventListener("click", e => {
+  const th = e.target.closest("th[data-sort]");
+  if (th) {
+    const id = th.dataset.sort, s = state.view.sort;
+    const i = s.findIndex(x => x.id === id);
+    if (i === 0) s[0].order = s[0].order === "asc" ? "desc" : "asc";
+    else { const item = i > 0 ? s.splice(i, 1)[0] : { id, order: "asc", summary: false }; s.unshift(item); }
+    saveView(); renderList();
+    return;
+  }
+  const tr = e.target.closest("tr.part"); if (!tr) return;
+  const g = findGroup(tr.dataset.key); if (!g) return;
+  if (e.target.closest("[data-toggle]")) {
+    const d = groupDone(g);
+    setGroupDone(g, d >= g.qty ? 0 : g.qty);
+    if (navigator.vibrate) navigator.vibrate(10);
+    renderList();
+  } else openDetail(g);
+});
+
+/* ---------- Sheets ---------- */
+function sheet(title, bodyHtml, onMount) {
+  const host = $("#sheetHost");
+  host.innerHTML = `<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <header><h2>${esc(title)}</h2><button class="btn" data-close>Fertig</button></header>${bodyHtml}</div></div>`;
+  const scrim = host.firstElementChild;
+  const close = () => { host.innerHTML = ""; };
+  scrim.addEventListener("click", e => { if (e.target === scrim || e.target.closest("[data-close]")) close(); });
+  onMount && onMount(scrim, close);
+}
+
+function openDetail(g) {
+  const doc = state.doc;
+  const vis = state.view.visible;
+  const detailCols = [...vis.map(id => doc.colMap[id]).filter(Boolean),
+    ...doc.columns.filter(c => c.id !== "ID" && !vis.includes(c.id) && !TECHNICAL.test(c.id))];
+  const rows = detailCols.map(c => {
+    const v = c.id === "QUANTITY" ? g.qty : val(g.rep, c.id);
+    const f = fmt(c, v);
+    return f === "" || (c.type === "number" && Number(v) === 0 && !vis.includes(c.id)) ? "" :
+      `<dt>${esc(c.label)}</dt><dd>${esc(f)}${c.unit ? " " + esc(c.unit) : ""}</dd>`;
+  }).join("");
+  const nameCol = doc.colMap.NAME_ID;
+  sheet(`${g.nr} · ${nameCol ? fmt(nameCol, val(g.rep, "NAME_ID")) : "Position"}`, `<div class="body">
+      <div class="section-title">Erledigt</div>
+      <div class="stepper"><button class="btn" data-step="-1" aria-label="weniger">−</button><output id="stepOut"></output><button class="btn" data-step="1" aria-label="mehr">+</button></div>
+      <div class="row-actions"><button class="btn" data-set="0">Keine</button><button class="btn" data-set="all">Alle ${g.qty}</button></div>
+      <div class="section-title">Daten</div><dl class="kv">${rows}</dl></div>`,
+    (root) => {
+      const upd = () => { root.querySelector("#stepOut").textContent = `${groupDone(g)} / ${g.qty}`; };
+      upd();
+      root.addEventListener("click", e => {
+        const st = e.target.closest("[data-step]"), se = e.target.closest("[data-set]");
+        if (!st && !se) return;
+        let n = st ? groupDone(g) + Number(st.dataset.step) : se.dataset.set === "all" ? g.qty : 0;
+        setGroupDone(g, Math.max(0, Math.min(g.qty, n))); upd(); renderList();
+      });
+    });
+}
+
+function openViewSettings() {
+  const doc = state.doc;
+  let tab = "cols";
+  const render = (root) => {
+    const v = state.view;
+    root.querySelectorAll(".tabs .btn").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    const body = root.querySelector(".body");
+    if (tab === "cols") {
+      const order = [...v.visible, ...doc.columns.map(c => c.id).filter(id => !v.visible.includes(id) && id !== "ID")];
+      body.innerHTML = `<p style="color:var(--muted);font-size:14px;margin:8px 0">Sichtbare Spalten anhaken, mit den Pfeilen die Reihenfolge ändern. Gilt für alle Listen dieses Typs.</p>` +
+        order.map(id => {
+          const c = doc.colMap[id], on = v.visible.includes(id), i = v.visible.indexOf(id);
+          return `<div class="colrow"><label><input type="checkbox" data-vis="${id}" ${on ? "checked" : ""}><span>${esc(c.label)}${c.unit ? " [" + esc(c.unit) + "]" : ""}<small>${id}</small></span></label>` +
+            (on ? `<button class="btn" data-up="${id}" ${i === 0 ? "disabled" : ""} aria-label="nach oben">↑</button><button class="btn" data-down="${id}" ${i === v.visible.length - 1 ? "disabled" : ""} aria-label="nach unten">↓</button>` : "") + `</div>`;
+        }).join("");
+    } else {
+      const opts = sel => doc.columns.filter(c => c.id !== "ID").map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.label)}${c.unit ? " [" + esc(c.unit) + "]" : ""}</option>`).join("");
+      body.innerHTML = `<p style="color:var(--muted);font-size:14px;margin:8px 0">Reihenfolge der Sortierung. „Summe“ fügt nach jedem Wechsel eine Summenzeile ein. Tipp: Ein Tipp auf einen Spaltenkopf sortiert direkt nach dieser Spalte.</p>` +
+        v.sort.map((s, i) => `<div class="colrow"><span class="nr" style="min-width:20px">${i + 1}.</span>
+          <select data-sid="${i}" style="flex:1;min-width:0">${opts(s.id)}</select>
+          <button class="btn" data-ord="${i}" aria-label="Richtung">${s.order === "desc" ? "▼" : "▲"}</button>
+          <label style="flex:none;gap:6px;font-size:14px"><input type="checkbox" data-sum="${i}" ${s.summary ? "checked" : ""}>Summe</label>
+          <button class="btn" data-rm="${i}" aria-label="entfernen">✕</button></div>`).join("") +
+        `<div class="row-actions"><button class="btn" data-add>+ Sortierstufe</button></div>`;
+    }
+  };
+  sheet("Ansicht", `<div class="tabs"><button class="btn" data-tab="cols">Spalten</button><button class="btn" data-tab="sort">Sortierung</button></div>
+    <div class="body"></div>
+    <div style="padding:0 16px 16px"><button class="btn" data-reset style="width:100%;background:var(--surface-2)">cadwork-Standard wiederherstellen</button></div>`,
+    (root) => {
+      render(root);
+      const changed = () => { saveView(); renderList(); render(root); };
+      root.addEventListener("click", e => {
+        const t = e.target.closest("button"); if (!t) return;
+        const v = state.view, d = t.dataset;
+        if (d.tab) { tab = d.tab; render(root); }
+        else if (d.up || d.down) {
+          const id = d.up || d.down, i = v.visible.indexOf(id), j = d.up ? i - 1 : i + 1;
+          if (j < 0 || j >= v.visible.length) return;
+          [v.visible[i], v.visible[j]] = [v.visible[j], v.visible[i]]; changed();
+        }
+        else if (d.ord !== undefined) { const s = v.sort[+d.ord]; s.order = s.order === "asc" ? "desc" : "asc"; changed(); }
+        else if (d.rm !== undefined) { v.sort.splice(+d.rm, 1); changed(); }
+        else if (d.add !== undefined) { v.sort.push({ id: v.visible[0] || "NAME_ID", order: "asc", summary: false }); changed(); }
+        else if (d.reset !== undefined) { ls.del(viewKey(doc)); state.view = defaultView(doc); renderList(); render(root); toast("cadwork-Standard wiederhergestellt"); }
+      });
+      root.addEventListener("change", e => {
+        const t = e.target, v = state.view, d = t.dataset;
+        if (d.vis) {
+          if (t.checked) v.visible.push(d.vis); else v.visible = v.visible.filter(x => x !== d.vis);
+          if (!v.visible.length) { v.visible.push(d.vis); t.checked = true; }
+          changed();
+        } else if (d.sid !== undefined) { v.sort[+d.sid].id = t.value; changed(); }
+        else if (d.sum !== undefined) { v.sort[+d.sum].summary = t.checked; changed(); }
+      });
+    });
+}
+
+function toast(msg) {
+  const h = $("#toastHost");
+  h.innerHTML = `<div class="toast" role="status">${esc(msg)}</div>`;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { h.innerHTML = ""; }, 3500);
+}
+
+/* ---------- Datei öffnen ---------- */
+async function importFiles(files) {
+  let ok = 0, lastId = null;
+  for (const f of files) {
+    try {
+      let doc;
+      // Dateityp auch am Inhalt erkennen: Android liefert Dateien aus Nextcloud teils ohne Endung
+      const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+      const isZip = head[0] === 0x50 && head[1] === 0x4b, isJson = head[0] === 0x7b;
+      if (/\.cwlm$/i.test(f.name) || (isZip && !/\.json$/i.test(f.name))) {
+        if (typeof DecompressionStream === "undefined") throw new Error("neueres iOS/Android-WebView nötig");
+        toast(`${f.name} wird gelesen …`);
+        // In der Android-App ist der Reader direkt eingebettet (window.CwlmReader), im Browser wird er nachgeladen
+        const { readCwlm } = window.CwlmReader || await import("./cwlm-reader.js");
+        doc = await readCwlm(await f.arrayBuffer(), f.name);
+      } else if (/\.json$/i.test(f.name) || isJson) {
+        doc = JSON.parse(await f.text());
+      } else throw new Error("nur .cwlm- oder .json-Listen");
+      if (doc.format !== "cwlm-viewer/1" || !Array.isArray(doc.elements)) throw new Error("kein Listenformat");
+      await store.put(doc.listId, doc); ok++; lastId = doc.listId;
+    } catch (e) { toast(`${f.name}: konnte nicht gelesen werden (${e.message})`); }
+  }
+  await renderLibrary();
+  if (ok === 1) openList(lastId);
+  else if (ok > 1) toast(`${ok} Listen geladen`);
+}
+$("#fileInput").addEventListener("change", e => { importFiles([...e.target.files]); e.target.value = ""; });
+
+$("#library").addEventListener("click", async e => {
+  const t = e.target.closest("[data-fsetup],[data-fscan],[data-markdone],[data-reopen],[data-fopen]");
+  if (t) {
+    e.stopPropagation();
+    const d = t.dataset;
+    if (d.fsetup !== undefined) openFolderSetup();
+    else if (d.fscan !== undefined) scanFolder();
+    else if (d.markdone) moveFolderFile(d.markdone, true);
+    else if (d.reopen) moveFolderFile(d.reopen, false);
+    else if (d.fopen) openFolderFile(d.fopen);
+    return;
+  }
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    e.stopPropagation();
+    const doc = state.lists.find(d => d.listId === del.dataset.del);
+    if (doc && confirm(`„${doc.source}“ von diesem Gerät entfernen? Der Abhak-Status geht verloren.`)) {
+      await store.del(doc.listId); ls.del(doneKey(doc)); renderLibrary();
+    }
+    return;
+  }
+  const card = e.target.closest("[data-open]");
+  if (card) openList(card.dataset.open);
+});
+
+$("#library").addEventListener("toggle", e => {
+  if (e.target.matches && e.target.matches("details.donegrp")) ls.set("folder:showDone", e.target.open);
+}, true);
+$("#markDoneBtn").addEventListener("click", async e => {
+  if (await moveFolderFile(e.currentTarget.dataset.path, true)) showLibrary();
+});
+$("#backBtn").addEventListener("click", showLibrary);
+$("#colsBtn").addEventListener("click", openViewSettings);
+let searchT;
+$("#search").addEventListener("input", e => { clearTimeout(searchT); searchT = setTimeout(() => { state.search = e.target.value; renderList(); }, 120); });
+$("#openOnlyBtn").addEventListener("click", e => {
+  state.openOnly = !state.openOnly;
+  e.currentTarget.classList.toggle("on", state.openOnly); e.currentTarget.setAttribute("aria-pressed", state.openOnly);
+  ls.set("openOnly", state.openOnly); renderList();
+});
+$("#themeBtn").addEventListener("click", () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next; ls.set("theme", next);
+});
+
+// Unerwartete Fehler sichtbar machen statt still zu scheitern (v. a. in der Android-App ohne Konsole)
+window.addEventListener("error", e => toast("Fehler: " + (e.message || e.error)));
+window.addEventListener("unhandledrejection", e => toast("Fehler: " + ((e.reason && e.reason.message) || e.reason)));
+
+/* ---------- Android-App (WebView-Hülle in android/) ---------- */
+const IN_ANDROID_APP = /RuestcenterApp/.test(navigator.userAgent);
+// Zurück-Taste: true = in der App behandelt, false = App schliessen
+window.appBack = () => {
+  if ($("#sheetHost").innerHTML) { $("#sheetHost").innerHTML = ""; return true; }
+  if (state.doc) { showLibrary(); return true; }
+  return false;
+};
+// Datei per „Öffnen mit…“/„Teilen“ aus einer anderen App (z. B. Nextcloud)
+window.openNativeFile = (name, b64) => {
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  importFiles([new File([u8], name || "liste.cwlm")]);
+};
+
+/* ---------- Start ---------- */
+(async () => {
+  const th = ls.get("theme", null); if (th) document.documentElement.dataset.theme = th;
+  state.openOnly = ls.get("openOnly", false);
+  $("#openOnlyBtn").classList.toggle("on", state.openOnly);
+  await renderLibrary();
+  const last = ls.get("lastList", null);
+  if (last && state.lists.some(d => d.listId === last)) openList(last);
+  // Arbeitsordner beim Start im Hintergrund durchsuchen (ohne Fehlermeldung, falls offline)
+  if (folder.available() && folder.configured()) scanFolder({ silent: true });
+  // In der Android-App liegen die Dateien ohnehin lokal; dort keinen Service Worker
+  if ("serviceWorker" in navigator && location.protocol !== "file:" && !IN_ANDROID_APP) navigator.serviceWorker.register("sw.js").catch(() => { });
+})();
+</script>
+</body>
+</html>
