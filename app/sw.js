@@ -1,7 +1,7 @@
 // Offline-Cache: App-Dateien werden beim ersten Laden gespeichert, Updates im Hintergrund geholt.
-const CACHE = "cwlm-viewer-v2";
+const CACHE = "cwlm-viewer-v3";
 // Bei jedem Update auf dem Server CACHE hochzählen (v1 → v2 …)
-const FILES = ["./", "index.html", "cwlm-reader.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-512.png"];
+const FILES = ["./", "index.html", "cwlm-reader.js", "viewer3d.js", "vendor/three/three.bundle.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

@@ -172,6 +172,28 @@ td .hl { background: #ffe58a; color: #000; border-radius: 3px; }
 .stepper .btn { width: 64px; height: 64px; font-size: 28px; background: var(--surface-2); border-radius: 50%; }
 .stepper output { font-size: 28px; font-weight: 700; min-width: 110px; text-align: center; font-variant-numeric: tabular-nums; }
 .row-actions { display: flex; gap: 8px; margin-top: 12px; }
+.planbtn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-right: 6px; border-radius: 8px; color: var(--accent); background: var(--accent-soft); vertical-align: middle; }
+.planbtn svg { width: 22px; height: 22px; }
+td.chk .cellwrap { display: flex; align-items: center; }
+.plan { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; }
+.plan header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; padding-top: max(8px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); background: var(--surface); }
+.plan header h2 { flex: 1; font-size: 17px; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-view { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+.plan-view canvas { display: block; }
+.plan-view .lbls { position: absolute; inset: 0; pointer-events: none; }
+.plan-view .lbl { position: absolute; left: 0; top: 0; font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--accent); background: color-mix(in srgb, var(--bg) 80%, transparent); padding: 1px 4px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan-view .lbl.num { color: #fff; background: #d2521d; border-radius: 10px; min-width: 20px; text-align: center; }
+.plan-view .lbl.ang { color: #d2521d; font-weight: 600; }
+.plan-view .note { position: absolute; left: 12px; bottom: 10px; right: 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.plan-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-top: 1px solid var(--line); background: var(--surface); }
+.plan-tools .btn { background: var(--surface-2); }
+.plan-tools .btn.on { background: var(--accent-soft); color: var(--accent); }
+.plan-tools .sp { flex: 1; }
+.plan-proc { max-height: 32vh; overflow: auto; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.plan-proc table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.plan-proc th, .plan-proc td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.plan-proc td.n { font-variant-numeric: tabular-nums; }
+.plan-proc .nr { display: inline-block; min-width: 20px; text-align: center; color: #fff; background: #d2521d; border-radius: 10px; font-weight: 600; font-size: 12px; }
 .row-actions .btn { flex: 1; background: var(--surface-2); }
 .toast {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%);
@@ -215,6 +237,7 @@ td .hl { background: #ffe58a; color: #000; border-radius: 3px; }
 </section>
 
 <div id="sheetHost"></div>
+<div id="planHost"></div>
 <div id="toastHost"></div>
 
 <script>
@@ -390,7 +413,8 @@ function renderList() {
     const d = groupDone(g);
     const cls = d >= g.qty ? "done" : d > 0 ? "partial" : "";
     const box = d > 0 && d < g.qty ? `${d}` : CHECK;
-    out.push(`<tr class="part ${cls}" data-key="${esc(g.key)}"><td class="chk"><button class="chkbtn" data-toggle aria-label="Abhaken"><span class="box">${box}</span><span class="nr">${g.nr}</span></button></td>` +
+    const plan = partOf(g) ? `<button class="planbtn" data-plan aria-label="Plan">${PLAN_ICON}</button>` : "";
+    out.push(`<tr class="part ${cls}" data-key="${esc(g.key)}"><td class="chk"><div class="cellwrap"><button class="chkbtn" data-toggle aria-label="Abhaken"><span class="box">${box}</span><span class="nr">${g.nr}</span></button>${plan}</div></td>` +
       cols.map(c => `<td class="${alignCls(c)}">${hl(fmt(c, c.id === "QUANTITY" ? g.qty : val(g.rep, c.id)))}</td>`).join("") + "</tr>");
     sumLevels.forEach((_, k) => { acc[k].qty += g.qty; acc[k].done += d; });
     const next = shown[idx + 1];
@@ -423,7 +447,7 @@ function docProgress(doc) {
 // Karte einer geladenen Liste; openAttr bestimmt, was ein Tipp öffnet, action ist der Knopf rechts
 function docCard(doc, openAttr, action) {
   const p = docProgress(doc);
-  const name = doc.source.replace(/\.(cwlm|json)$/i, "");
+  const name = doc.source.replace(/\.(cwlm|3dlm|json)$/i, "");
   return `<div class="card" role="button" tabindex="0" ${openAttr}>
     <div class="t"><b>${esc(name)}</b><span>${esc(doc.project.number || "")} · ${esc(doc.project.exportTime || "")} · ${p.done} / ${p.all} Teile</span>
     <div class="prog"><i style="width:${p.pct}%"></i></div></div>${action}</div>`;
@@ -447,7 +471,7 @@ async function renderLibrary() {
   if (!parts.length) {
     lib.innerHTML = `<div class="empty"><h2>Noch keine Listen</h2>
       <p>Tippe auf <b>Liste öffnen</b> und wähle in der Dateien-App unter <b>Nextcloud</b> eine oder mehrere
-      cadwork-Produktionslisten (<b>.cwlm</b>). Sie werden direkt auf dem Gerät eingelesen.</p>
+      cadwork-Produktionslisten (<b>.cwlm</b>, mit 3D-Plan <b>.3dlm</b>). Sie werden direkt auf dem Gerät eingelesen.</p>
       <p>Geöffnete Listen bleiben auf diesem Gerät gespeichert und funktionieren auch offline.</p></div>`;
     return;
   }
@@ -503,7 +527,7 @@ function folderCard(f) {
   if (doc) return docCard(doc, `data-fopen="${esc(f.path)}"`, action);
   const info = f.error ? "Fehler: " + f.error : (folder.busy ? "wird geladen …" : "noch nicht geladen – antippen zum Laden");
   return `<div class="card muted" role="button" tabindex="0" data-fopen="${esc(f.path)}">
-    <div class="t"><b>${esc(f.name.replace(/\.cwlm$/i, ""))}</b><span>${esc((f.folder ? f.folder + " · " : "") + info)}</span></div>${action}</div>`;
+    <div class="t"><b>${esc(f.name.replace(/\.(cwlm|3dlm)$/i, ""))}</b><span>${esc((f.folder ? f.folder + " · " : "") + info)}</span></div>${action}</div>`;
 }
 
 function groupedCards(files) {
@@ -540,8 +564,8 @@ async function loadFolderFile(f) {
   const res = await smb("fetch", f.path);
   const bin = atob(res.b64), u8 = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  const { readCwlm } = window.CwlmReader || await import("./cwlm-reader.js");
-  const doc = await readCwlm(u8.buffer, f.name);
+  const { readListFile } = window.CwlmReader || await import("./cwlm-reader.js");
+  const doc = await readListFile(u8.buffer, f.name);
   await store.put(doc.listId, doc);
   const ix = folder.index(), e = ix.files.find(x => x.path === f.path);
   if (e) { e.listId = doc.listId; e.project = { number: doc.project.number, name: doc.project.name }; e.error = null; folder.save(ix); }
@@ -659,7 +683,7 @@ function openList(id) {
   state.search = ""; $("#search").value = "";
   $("#library").classList.add("hidden"); $("#listview").classList.remove("hidden");
   $("#backBtn").classList.remove("hidden"); $("#openBtn").classList.add("hidden");
-  const name = doc.source.replace(/\.(cwlm|json)$/i, "");
+  const name = doc.source.replace(/\.(cwlm|3dlm|json)$/i, "");
   $("#title").innerHTML = `${esc(name)}<span class="sub">${esc([doc.project.number, doc.project.name, doc.project.exportTime].filter(Boolean).join(" · "))}</span>`;
   ls.set("lastList", id);
   $("#tablewrap").scrollTop = 0;
@@ -694,6 +718,7 @@ $("#table").addEventListener("click", e => {
   }
   const tr = e.target.closest("tr.part"); if (!tr) return;
   const g = findGroup(tr.dataset.key); if (!g) return;
+  if (e.target.closest("[data-plan]")) { openPlan(g); return; }
   if (e.target.closest("[data-toggle]")) {
     const d = groupDone(g);
     setGroupDone(g, d >= g.qty ? 0 : g.qty);
@@ -701,6 +726,85 @@ $("#table").addEventListener("click", e => {
     renderList();
   } else openDetail(g);
 });
+
+/* ---------- Plan: Einzelteil in 3D (nur bei .3dlm) ---------- */
+const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>';
+// Teil aus der BTLx zur Listenzeile, über die PL-Nr.
+function partOf(g) {
+  const parts = state.doc && state.doc.parts;
+  if (!parts) return null;
+  const nr = val(g.rep, "NUMBER_PRODUCTION_LISTE");
+  return nr === undefined || nr === null || nr === "" ? null : parts[String(nr).trim()] || null;
+}
+// Viewer-Modul laden. In der Android-App sind three.js und der Viewer eingebettet (build.py) und werden
+// als blob:-Module geladen, im Browser normal nachgeladen.
+function loadViewer() {
+  if (!loadViewer.p) {
+    const m = window.__inlineModules;
+    if (m) {
+      const url = (code) => URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+      const three = url(m.three);
+      loadViewer.p = import(url(m.viewer.replace(/(["'])\.\/vendor\/three\/three\.bundle\.js\1/, JSON.stringify(three))));
+    } else loadViewer.p = import("./viewer3d.js");
+    loadViewer.p.catch(() => { loadViewer.p = null; });
+  }
+  return loadViewer.p;
+}
+let planViewer = null;
+function closePlan() {
+  if (planViewer) { planViewer.dispose(); planViewer = null; }
+  $("#planHost").innerHTML = "";
+}
+async function openPlan(g) {
+  const part = partOf(g);
+  if (!part) { toast("Zu dieser Position gibt es kein 3D-Teil"); return; }
+  closePlan();
+  const host = $("#planHost");
+  const nameCol = state.doc.colMap.NAME_ID;
+  const title = `PL ${part.nr} · ${nameCol ? fmt(nameCol, val(g.rep, "NAME_ID")) : part.name}`;
+  const P = (p, k) => p.v[k] === undefined || p.v[k] === "" ? "" : typeof p.v[k] === "number" ? (Math.round(p.v[k] * 10) / 10).toString() : String(p.v[k]);
+  host.innerHTML = `<div class="plan" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <header><h2>${esc(title)}</h2><button class="btn" data-pdone></button><button class="btn" data-pclose>Fertig</button></header>
+    <div class="plan-view" id="planView"><div class="note" id="planNote"></div></div>
+    <div class="plan-tools">
+      <button class="btn on" data-view="iso">3D</button><button class="btn" data-view="front">Seite</button>
+      <button class="btn" data-view="top">Oben</button><button class="btn" data-view="end">Stirn</button>
+      <span class="sp"></span>
+      <button class="btn on" data-tog="dims">Masse</button><button class="btn" data-tog="lbh">L/B/H</button><button class="btn" data-tog="xray">Röntgen</button>
+    </div>
+    <div class="plan-proc" id="planProc"></div></div>`;
+  const updDone = () => { const d = groupDone(g); host.querySelector("[data-pdone]").textContent = d >= g.qty ? `✓ ${d} / ${g.qty}` : `${d} / ${g.qty} erledigt`; };
+  updDone();
+  let mod;
+  try { mod = await loadViewer(); } catch (e) { closePlan(); toast("3D-Ansicht konnte nicht geladen werden: " + e.message); return; }
+  if (!host.querySelector("#planView")) return; // inzwischen geschlossen
+  const dark = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim().toLowerCase() === "#161614";
+  try { planViewer = mod.createPartViewer(host.querySelector("#planView"), part, { dark }); }
+  catch (e) { closePlan(); toast("3D-Ansicht nicht möglich: " + e.message); return; }
+  // L/B/H: bei rechteckigen Teilen ausgeblendet (einblendbar), sonst Teil der vollen Bemassung
+  planViewer.setLbh(!planViewer.rectangular);
+  host.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === planViewer.startView));
+  host.querySelector('[data-tog="lbh"]').classList.toggle("on", !planViewer.rectangular);
+  const marked = planViewer.marked;
+  host.querySelector("#planNote").textContent = [
+    `L ${mod.fmtMm(part.length)} · B ${mod.fmtMm(part.width)} · H ${mod.fmtMm(part.height)} mm`,
+    planViewer.rectangular ? "rechteckig, nur Ablängen" : `${part.proc.length} Bearbeitung${part.proc.length === 1 ? "" : "en"}, Positionen ab Teilanfang`,
+  ].join(" · ");
+  host.querySelector("#planProc").innerHTML = part.proc.length ? `<table><thead><tr><th>#</th><th>Bearbeitung</th><th>Seite</th><th>X</th><th>Y</th><th>Winkel</th><th>Neigung</th><th>Länge</th><th>Breite</th><th>Tiefe</th></tr></thead><tbody>${
+    part.proc.map(p => { const i = marked.indexOf(p); return `<tr><td>${i >= 0 ? `<span class="nr">${i + 1}</span>` : ""}</td><td>${esc(p.n)}${p.v.Orientation ? " (" + esc(p.v.Orientation === "start" ? "Anfang" : p.v.Orientation === "end" ? "Ende" : p.v.Orientation) + ")" : ""}</td><td class="n">${esc(String(p.ref ?? ""))}</td>` +
+      ["StartX", "StartY", "Angle", "Inclination", "Length", "Width", "Depth"].map(k => `<td class="n">${esc(P(p, k))}</td>`).join("") + "</tr>"; }).join("")}</tbody></table>` : "";
+  host.querySelector(".plan").addEventListener("click", e => {
+    const t = e.target.closest("button"); if (!t || !planViewer) return;
+    const d = t.dataset;
+    if (d.pclose !== undefined) closePlan();
+    else if (d.pdone !== undefined) { setGroupDone(g, groupDone(g) >= g.qty ? 0 : g.qty); updDone(); renderList(); }
+    else if (d.view) { host.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b === t)); planViewer.setView(d.view); }
+    else if (d.tog) {
+      const on = !t.classList.contains("on"); t.classList.toggle("on", on);
+      if (d.tog === "dims") planViewer.setDims(on); else if (d.tog === "lbh") planViewer.setLbh(on); else planViewer.setXray(on);
+    }
+  });
+}
 
 /* ---------- Sheets ---------- */
 function sheet(title, bodyHtml, onMount) {
@@ -729,11 +833,13 @@ function openDetail(g) {
       <div class="section-title">Erledigt</div>
       <div class="stepper"><button class="btn" data-step="-1" aria-label="weniger">−</button><output id="stepOut"></output><button class="btn" data-step="1" aria-label="mehr">+</button></div>
       <div class="row-actions"><button class="btn" data-set="0">Keine</button><button class="btn" data-set="all">Alle ${g.qty}</button></div>
+      ${partOf(g) ? `<div class="row-actions"><button class="btn primary" data-openplan>${PLAN_ICON} Plan (3D mit Massen)</button></div>` : ""}
       <div class="section-title">Daten</div><dl class="kv">${rows}</dl></div>`,
     (root) => {
       const upd = () => { root.querySelector("#stepOut").textContent = `${groupDone(g)} / ${g.qty}`; };
       upd();
       root.addEventListener("click", e => {
+        if (e.target.closest("[data-openplan]")) { $("#sheetHost").innerHTML = ""; openPlan(g); return; }
         const st = e.target.closest("[data-step]"), se = e.target.closest("[data-set]");
         if (!st && !se) return;
         let n = st ? groupDone(g) + Number(st.dataset.step) : se.dataset.set === "all" ? g.qty : 0;
@@ -815,15 +921,15 @@ async function importFiles(files) {
       // Dateityp auch am Inhalt erkennen: Android liefert Dateien aus Nextcloud teils ohne Endung
       const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
       const isZip = head[0] === 0x50 && head[1] === 0x4b, isJson = head[0] === 0x7b;
-      if (/\.cwlm$/i.test(f.name) || (isZip && !/\.json$/i.test(f.name))) {
+      if (/\.(cwlm|3dlm)$/i.test(f.name) || (isZip && !/\.json$/i.test(f.name))) {
         if (typeof DecompressionStream === "undefined") throw new Error("neueres iOS/Android-WebView nötig");
         toast(`${f.name} wird gelesen …`);
         // In der Android-App ist der Reader direkt eingebettet (window.CwlmReader), im Browser wird er nachgeladen
-        const { readCwlm } = window.CwlmReader || await import("./cwlm-reader.js");
-        doc = await readCwlm(await f.arrayBuffer(), f.name);
+        const { readListFile } = window.CwlmReader || await import("./cwlm-reader.js");
+        doc = await readListFile(await f.arrayBuffer(), f.name);
       } else if (/\.json$/i.test(f.name) || isJson) {
         doc = JSON.parse(await f.text());
-      } else throw new Error("nur .cwlm- oder .json-Listen");
+      } else throw new Error("nur .cwlm-, .3dlm- oder .json-Listen");
       if (doc.format !== "cwlm-viewer/1" || !Array.isArray(doc.elements)) throw new Error("kein Listenformat");
       await store.put(doc.listId, doc); ok++; lastId = doc.listId;
     } catch (e) { toast(`${f.name}: konnte nicht gelesen werden (${e.message})`); }
@@ -888,6 +994,7 @@ window.addEventListener("unhandledrejection", e => toast("Fehler: " + ((e.reason
 const IN_ANDROID_APP = /RuestcenterApp/.test(navigator.userAgent);
 // Zurück-Taste: true = in der App behandelt, false = App schliessen
 window.appBack = () => {
+  if ($("#planHost").innerHTML) { closePlan(); return true; }
   if ($("#sheetHost").innerHTML) { $("#sheetHost").innerHTML = ""; return true; }
   if (state.doc) { showLibrary(); return true; }
   return false;

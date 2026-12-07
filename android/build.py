@@ -20,6 +20,7 @@ neue Version nicht über die alte installieren.
 """
 import argparse
 import glob
+import json
 import os
 import re
 import shutil
@@ -161,14 +162,19 @@ def trim_bouncycastle(jdeps, libs, out_dir):
 
 
 def bundle_html():
-    """index.html mit eingebettetem cwlm-reader.js – eine einzige Datei, die ohne weitere Anfragen läuft."""
+    """index.html mit eingebettetem cwlm-reader.js und 3D-Viewer – eine einzige Datei, die ohne weitere Anfragen läuft."""
     html = open(os.path.join(WEB, "index.html"), encoding="utf-8").read()
     js = open(os.path.join(WEB, "cwlm-reader.js"), encoding="utf-8").read()
     js = re.sub(r"^export (?=(async )?function |const )", "", js, flags=re.M)
     if re.search(r"^\s*(import|export)\b", js, re.M) or "</script" in js.lower():
         sys.exit("cwlm-reader.js lässt sich nicht einbetten (import/export oder </script> gefunden)")
     reader = ('<script>\n// eingebettet aus cwlm-reader.js (build.py)\nwindow.CwlmReader = (() => {\n"use strict";\n'
-              + js + "\nreturn { readCwlm, FORMAT };\n})();\n</script>\n")
+              + js + "\nreturn { readCwlm, readListFile, FORMAT };\n})();\n</script>\n")
+    # 3D-Viewer (three.js + viewer3d.js) als Text einbetten; index.html lädt sie als blob:-Module
+    mods = {k: open(os.path.join(WEB, *f.split("/")), encoding="utf-8").read()
+            for k, f in (("three", "vendor/three/three.bundle.js"), ("viewer", "viewer3d.js"))}
+    reader += ("<script>\nwindow.__inlineModules = "
+               + json.dumps(mods, ensure_ascii=False).replace("<", "\\u003c") + ";\n</script>\n")
     html, n = re.subn(r'<script>(\s*"use strict";)', lambda m: reader + "<script>" + m.group(1), html, count=1)
     if n != 1:
         sys.exit("Haupt-Script in index.html nicht gefunden")

@@ -26,6 +26,25 @@ Gelesen werden:
 - `CWLM_GENERAL_DATA` – Projektdaten und die **Listen-Einstellung** (XML): sichtbare Spalten, Spaltennamen,
   Einheiten, Nachkommastellen, Sortierung, Summenzeilen. Der Viewer übernimmt diese Einstellung als Standard.
 
+## 3D-Listen (.3dlm)
+
+Eine `.3dlm` ist ein ZIP mit genau zwei Dateien:
+- `liste.cwlm` – die Produktionsliste wie bisher
+- `teile.btlx` – BTLx (2.x) der Teile dieser Liste: Bearbeitungen, Masse und Form (`<Shape>`)
+
+Die App liest die Liste wie eine `.cwlm` und ordnet jeder Zeile über die **PL-Nr.**
+(`SingleMemberNumber` in der BTLx) ein Teil zu. Zeilen mit Teil bekommen einen **Plan-Knopf**
+(auch im Detailblatt). Der Plan zeigt das Teil in 3D (`viewer3d.js`, three.js in `vendor/three/`):
+- Ansichten 3D / Seite / Oben / Stirn, Röntgen, Masse und L/B/H ein- und ausblendbar
+- rechteckige Teile (nur gerade Abschnitte): L/B/H ausgeblendet, einblendbar
+- andere Teile: L/B/H, Masskette der Formkanten (schräge Abschnitte), Winkel/Neigung,
+  Positionen der Bearbeitungen ab Teilanfang mit Nummern und eine Tabelle aller Bearbeitungen
+
+Die Masse rechnet die App aus der BTLx; in cadwork werden keine Masse gesetzt.
+Die Form ist so gut wie `<Shape>` in der BTLx. cadwork schreibt dort nur die Hülle; damit Zapfen,
+Schwalbenschwänze und Bohrungen sichtbar werden, muss der HZ-Listen-Export das fertige Netz einsetzen.
+Eine `.cwlm` ohne BTLx funktioniert wie bisher (ohne Plan-Knopf).
+
 ## Konverter (optional)
 
 Für die App nicht mehr nötig. Nützlich, um Listen als JSON weiterzuverarbeiten oder den Reader zu prüfen.
@@ -144,7 +163,7 @@ Hinweise:
 
 ### 1. Dateien kopieren
 Den Inhalt von `app/` in einen Ordner des Webservers kopieren
-(`index.html`, `sw.js`, `manifest.webmanifest`, `icon*.png`, `icon.svg`, `web.config`).
+(`index.html`, `sw.js`, `cwlm-reader.js`, `viewer3d.js`, `vendor/`, `manifest.webmanifest`, `icon*.png`, `icon.svg`, `web.config`).
 Es braucht **keine** Datenbank, kein PHP und kein Node, nur statische Dateien.
 Die Listen-Daten liegen nicht auf dem Server, sondern kommen aus Nextcloud direkt auf das iPad.
 
